@@ -812,14 +812,17 @@ async function handlePaste(e){
     showToast('⏳ 처리 중...',10000);
     const comp=await compressImg(blob);
     document.getElementById('toast-el')?.remove();
-    const imgCat=S.cats.find(c=>c.type==='image');
+    // 현재 보고 있는 카테고리에 저장. 전체 보기일 때만 기본 이미지 카테고리로 저장.
+    const currentCat=(S.filter.cat&&S.filter.cat!=='all')?gCat(S.filter.cat):null;
+    const imgCat=currentCat||S.cats.find(c=>c.type==='image')||S.cats[0];
     const key='img_'+Date.now();
     await idbSetStrict(key,comp);_imgCache[key]=comp;
     const imgCatId=imgCat?.id||S.cats[0]?.id||null;
-    const ref={id:S._id++,catId:imgCatId,title:'',memo:'',tags:[],favorite:false,createdAt:todayStr(),colId:isVisibleColForCat(S.filter.colId,imgCatId)?S.filter.colId:null,imgId:key,content:null};
+    const activeColId=(S.filter.cat===imgCatId&&isVisibleColForCat(S.filter.colId,imgCatId))?S.filter.colId:null;
+    const ref={id:S._id++,catId:imgCatId,title:'',memo:'',tags:[],favorite:false,createdAt:todayStr(),colId:activeColId,imgId:key,content:null};
     S.refs.unshift(ref);sv();
-    if(imgCat&&S.filter.cat!==imgCat.id&&S.filter.cat!=='all'){S.filter.cat=imgCat.id;S.filter.tag=null;}
-    R();showToast('✓ 이미지 추가됐어요!',2500);
+    // 붙여넣기 후 자동으로 이미지 카테고리/폴더로 이동하지 않음.
+    R();showToast('✓ 현재 위치에 이미지 추가됐어요!',2500);
   }catch(err){document.getElementById('toast-el')?.remove();showToast('이미지 처리 실패: '+err.message);}
 }
 document.addEventListener('paste',handlePaste);
@@ -911,12 +914,11 @@ function switchCat(id){_mCatId=id;const cat=gCat(id);const mf=document.getElemen
 let _comp=false;
 function tagCS(){_comp=true;}
 function tagCE(e){
-  // 한글 조합 완료 → 한 번만 처리
-  _comp=false;
-  // compositionend 후에 Enter 처리는 tagKD에서 따로 안 함
+  // 한글 조합 직후 keydown이 한 번 더 들어오는 브라우저가 있어서 한 틱 늦게 풀어줌
+  setTimeout(()=>{_comp=false;},0);
 }
 function tagKD(e){
-  if(_comp)return; // 한글 조합 중엔 무시
+  if(_comp||e.isComposing||e.keyCode===229)return; // 한글 조합 중엔 무시
   if(e.key==='Enter'||e.key===','){
     e.preventDefault();
     const val=e.target.value.replace(/,/g,'').trim();
@@ -924,9 +926,11 @@ function tagKD(e){
   }
 }
 function tagBL(e){
-  if(_comp)return;
-  const val=e.target.value.trim();
-  if(val){addTag(val);e.target.value='';}
+  setTimeout(()=>{
+    if(_comp)return;
+    const val=e.target.value.trim();
+    if(val){addTag(val);e.target.value='';}
+  },0);
 }
 function addTag(raw){const t=raw.replace(/,/g,'').trim().replace(/^#/,'');if(!t||_mTags.includes(t))return;_mTags.push(t);const c=tagCol(t);const iw=document.getElementById('tag-iw');const inp=document.getElementById('ti');if(iw&&inp){const chip=document.createElement('span');chip.className='ti-chip';chip.style.cssText=`background:${c.bg};color:${c.t}`;chip.innerHTML=`#${escH(t)}<button type="button" onclick="rmTag('${escH(t)}')">×</button>`;iw.insertBefore(chip,inp);}}
 function rmTag(t){_mTags=_mTags.filter(x=>x!==t);[...document.querySelectorAll('#tag-iw .ti-chip')].forEach(el=>{if(el.textContent.trim().startsWith('#'+t))el.remove();});}
